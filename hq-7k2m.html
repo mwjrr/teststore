@@ -1,0 +1,67 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>HANSO — لوحة الإدارة</title>
+<style>:root{color-scheme:dark}*{box-sizing:border-box;margin:0}body{background:#050507;color:#fff;font:15px/1.6 system-ui,sans-serif;max-width:720px;margin:auto;padding:16px}h1{border-bottom:3px solid #8B5CF6;display:inline-block;margin-bottom:12px}
+button,input,select,textarea{font:inherit;color:#fff;background:#101017;border:1px solid #26252f;border-radius:8px;padding:8px 14px}input,select,textarea{width:100%;margin-bottom:8px}button{cursor:pointer}.on,.main{background:#8B5CF6}
+nav,.row{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.box{background:#101017;border:1px solid #26252f;border-radius:12px;padding:14px;margin:8px 0;overflow-wrap:anywhere;white-space:pre-wrap}small{color:#a5a3b3;display:block}</style></head>
+<body><h1>HANSO</h1><p id="msg" role="status"></p>
+<form id="login" hidden><input name="email" type="email" placeholder="البريد الإلكتروني" required><input name="password" type="password" placeholder="كلمة المرور" required><button class="main">تسجيل الدخول</button></form>
+<nav id="nav"></nav><main id="view"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const db=supabase.createClient('https://goauintpilqtapznkntz.supabase.co','sb_publishable_WqT-l8Mjoa6YMMiKZZn-aQ_zoeO3Azu'),$=i=>document.getElementById(i);
+const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+const btn=(t,f,c)=>{const b=el('button',t,c);b.type='button';b.onclick=f;return b};
+const say=t=>$('msg').textContent=t;
+const RS={new:'جديد',reviewed:'تمت المراجعة',archived:'مؤرشف'},PS={new:'جديد',in_progress:'قيد التنفيذ',completed:'مكتمل'};
+const F={requests:{name:'الاسم',email:'البريد',phone:'الهاتف',project_type:'نوع المشروع',description:'التفاصيل',status:'الحالة'},
+projects:{name:'المشروع',client:'العميل',status:'الحالة',progress:'التقدم %',description:'الوصف'},
+clients:{name:'الاسم',email:'البريد',phone:'الهاتف',company:'الشركة'}};
+let tab='home',data={requests:[],projects:[],clients:[]};
+const table=t=>t==='requests'?'requests':'items';
+async function load(){
+ say('جارٍ التحميل…');
+ const [r,i]=await Promise.all(['requests','items'].map(t=>db.from(t).select('*').order('created_at',{ascending:false})));
+ if(r.error||i.error){say('تعذر تحميل البيانات');return}
+ data.requests=r.data;
+ for(const k of ['projects','clients'])data[k]=i.data.filter(x=>x.kind===k).map(x=>({...x.data,id:x.id}));
+ say('');render();
+}
+async function run(q){const{error}=await q;if(error)say('تعذرت العملية');else await load()}
+function edit(t,item={}){
+ const f=el('form',null,'box');
+ for(const k in F[t]){
+  let i;const o=k==='status'&&(t==='requests'?RS:PS);
+  if(o){i=el('select');for(const v in o){const p=el('option',o[v]);p.value=v;i.append(p)}}
+  else i=el(k==='description'?'textarea':'input');
+  i.name=k;i.value=item[k]??(o?'new':'');if(k==='name')i.required=true;
+  f.append(el('small',F[t][k]),i);
+ }
+ const row=el('div',null,'row');row.append(el('button','حفظ','main'),btn('إلغاء',render));f.append(row);
+ f.onsubmit=e=>{e.preventDefault();const v=Object.fromEntries(new FormData(f));
+  const row=t==='requests'?v:{kind:t,data:v},q=db.from(table(t));
+  run(item.id?q.update(row).eq('id',item.id):q.insert(row))};
+ $('view').replaceChildren(f);
+}
+function render(){
+ $('nav').replaceChildren(...Object.entries({home:'نظرة عامة',requests:'الطلبات',projects:'المشاريع',clients:'العملاء'}).map(([k,t])=>btn(t,()=>{tab=k;render()},k===tab?'on':'')),btn('تحديث',load),btn('خروج',async()=>{await db.auth.signOut();location.reload()}));
+ const v=$('view');v.replaceChildren();
+ if(tab==='home'){
+  for(const [t,n] of [['طلبات جديدة',data.requests.filter(x=>x.status==='new').length],['كل المشاريع',data.projects.length],['قيد التنفيذ',data.projects.filter(x=>x.status==='in_progress').length],['مكتملة',data.projects.filter(x=>x.status==='completed').length],['العملاء',data.clients.length]])v.append(el('div',t+': '+n,'box'));
+  return;
+ }
+ if(tab!=='requests')v.append(btn('+ إضافة',()=>edit(tab),'main'));
+ if(!data[tab].length)v.append(el('p','لا توجد بيانات بعد.'));
+ for(const x of data[tab]){
+  const c=el('div',null,'box');c.append(el('b',x.name));
+  for(const k in F[tab])if(k!=='name'&&x[k])c.append(el('small',F[tab][k]+': '+(k==='status'?(tab==='requests'?RS:PS)[x[k]]:x[k])));
+  if(x.created_at)c.append(el('small',new Date(x.created_at).toLocaleString('ar-DZ')));
+  const row=el('div',null,'row'),t=tab;
+  const del=btn('حذف',()=>{if(del.textContent==='حذف')del.textContent='تأكيد الحذف؟';else run(db.from(table(t)).delete().eq('id',x.id))});
+  row.append(btn('تعديل',()=>edit(t,x)),del);c.append(row);v.append(c);
+ }
+}
+$('login').onsubmit=async e=>{e.preventDefault();say('جارٍ التحقق…');
+ const{error}=await db.auth.signInWithPassword(Object.fromEntries(new FormData(e.target)));
+ if(error){say('بيانات الدخول غير صحيحة');return}
+ e.target.reset();e.target.hidden=true;load()};
+db.auth.getSession().then(({data:d})=>{if(d.session)load();else $('login').hidden=false});
+</script></body></html>

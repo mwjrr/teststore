@@ -2589,7 +2589,7 @@
               <svg class="btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-arrow"></use></svg>
             </button>
 
-            <p class="form-note">بالضغط على الإرسال سيتم فتح تطبيق البريد لديك مع تفاصيل الطلب جاهزة للإرسال.</p>
+            <p class="form-note">بالضغط على الإرسال سيصلنا طلبك مباشرة.</p>
             <div class="form-success" id="formSuccess" role="status" aria-live="polite"></div>
           </form>
         </div>
@@ -2962,20 +2962,22 @@
             description: fields.description.el.value.trim(),
           };
 
-          const subject = encodeURIComponent(`طلب مشروع جديد — ${data.projectType} — ${data.name}`);
-          const bodyText = encodeURIComponent(
-            `الاسم: ${data.name}\n` +
-            `البريد الإلكتروني: ${data.email}\n` +
-            `رقم الهاتف: ${data.phone}\n` +
-            `نوع المشروع: ${data.projectType}\n\n` +
-            `وصف المشروع:\n${data.description}`
-          );
-
-          formSuccess.textContent =
-            'تم تجهيز طلبك — سيتم فتح تطبيق البريد لديك الآن. إذا لم يفتح تلقائياً، راسلنا مباشرة على hello@hanso.studio.';
-          formSuccess.classList.add('show');
-
-          window.location.href = `mailto:hello@hanso.studio?subject=${subject}&body=${bodyText}`;
+          const submitBtn = form.querySelector('button[type="submit"]');
+          submitBtn.disabled = true;
+          fetch('https://goauintpilqtapznkntz.supabase.co/rest/v1/requests', {
+            method: 'POST',
+            headers: { apikey: 'sb_publishable_WqT-l8Mjoa6YMMiKZZn-aQ_zoeO3Azu', 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+            body: JSON.stringify({ name: data.name, email: data.email, phone: data.phone, project_type: data.projectType, description: data.description })
+          }).then((res) => {
+            if (!res.ok) throw new Error(res.status);
+            form.reset();
+            formSuccess.textContent = 'تم إرسال طلبك بنجاح، سنتواصل معك قريباً.';
+          }).catch(() => {
+            formSuccess.textContent = 'تعذر إرسال الطلب. حاول مرة أخرى أو راسلنا على hello@hanso.studio.';
+          }).finally(() => {
+            submitBtn.disabled = false;
+            formSuccess.classList.add('show');
+          });
         });
       }
     })();
